@@ -106,6 +106,41 @@ class LoginInterceptorSpec extends Specification implements InterceptorUnitTest<
         response.redirectedUrl == '/login'
     }
 
+    @Unroll
+    void "under the context path /ws browsers go to #expected, without the context path twice"() {
+        given:
+        AuthService contextAuthService = Stub(AuthService) {
+            loginUrl(_) >> expected
+        }
+        interceptor.authService = contextAuthService
+        // As deployed (server.servlet.context-path=/ws): the link generator, which Grails' redirect
+        // uses, knows the context path too.
+        def linkGenerator = applicationContext.getBean('grailsLinkGenerator')
+        String previousContextPath = linkGenerator.contextPath
+        linkGenerator.contextPath = '/ws'
+        request.contextPath = '/ws'
+        request.requestURI = '/ws/manageLayers'
+        requestTo('manageLayers', 'layers')
+
+        when:
+        boolean allowed = interceptor.before()
+
+        then:
+        !allowed
+        response.status == 302
+        // the header the browser follows (Grails' test response records redirectedUrl before the prefix)
+        response.getHeader('Location') == expected
+
+        cleanup:
+        linkGenerator.contextPath = previousContextPath
+
+        where:
+        expected << [
+                '/ws/login?path=%2Fws%2FmanageLayers',                              // OIDC (ala-auth link generator)
+                'https://auth.example.org/cas/login?service=https%3A%2F%2Fx%2Fws'  // CAS
+        ]
+    }
+
     void "admin actions are forbidden to users without the admin role"() {
         given:
         loggedIn('1', false)
