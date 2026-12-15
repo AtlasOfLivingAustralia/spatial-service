@@ -3,6 +3,9 @@ package au.org.ala.spatial
 import au.org.ala.web.AuthService
 import com.google.common.base.Strings
 import grails.converters.JSON
+import grails.web.http.HttpHeaders
+
+import javax.servlet.http.HttpServletResponse
 
 class LoginInterceptor {
     static final int STATUS_UNAUTHORISED = 401
@@ -85,7 +88,12 @@ class LoginInterceptor {
         log.debug("Access denied : " + controllerName + "->" + actionName ?: "index")
 
         if (!request.getHeader("accept")?.toLowerCase()?.contains("application/json")) {
-            redirect(absolute: false, uri: authService.loginUrl(request))
+            // ala-auth's loginUrl is ready to use: '<context>/login?path=...' (OIDC, built by the link
+            // generator) or the absolute CAS login URL. Grails 6.2's redirect(absolute: false, uri: ...)
+            // prepends the context path again ('/ws/ws/login', a 404), and redirect(absolute: true)
+            // prepends grails.serverURL, so the Location header is set as is.
+            response.status = HttpServletResponse.SC_MOVED_TEMPORARILY
+            response.setHeader(HttpHeaders.LOCATION, authService.loginUrl(request))
 
             return false
         } else {
